@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Телеконсультация</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #1a1a2e; color: #eee; height: 100vh; display: flex; flex-direction: column; }
+
+  #status-bar { background: #16213e; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; }
+  #status-bar .status { font-size: 14px; opacity: 0.8; }
+  #status-bar h1 { font-size: 18px; font-weight: 600; }
+
+  #main { display: flex; flex: 1; overflow: hidden; }
+
+  #video-section { flex: 1; display: flex; flex-direction: column; }
+
+  #videos { flex: 1; display: flex; gap: 8px; padding: 8px; background: #0f0f23; align-items: center; justify-content: center; }
+  .video-box { position: relative; flex: 1; max-width: 50%; height: 100%; display: flex; align-items: center; justify-content: center; background: #16213e; border-radius: 12px; overflow: hidden; }
+  .video-box video { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+  .video-box .label { position: absolute; bottom: 10px; left: 10px; background: rgba(0,0,0,0.6); padding: 4px 10px; border-radius: 6px; font-size: 13px; }
+  #localVideo { transform: scaleX(-1); }
+
+  #controls { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; background: #16213e; }
+  .ctrl-btn { border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 14px; color: #fff; background: #2d3561; transition: background 0.2s; display: flex; align-items: center; gap: 6px; }
+  .ctrl-btn:hover { background: #3a4a7a; }
+  .ctrl-btn.active { background: #e94560; }
+  .ctrl-btn.end { background: #e94560; }
+  .ctrl-btn.end:hover { background: #c0392b; }
+  .volume-group { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .volume-group input[type=range] { width: 80px; accent-color: #e94560; }
+
+  #chat-section { width: 320px; display: flex; flex-direction: column; background: #16213e; border-left: 1px solid #2d3561; }
+  #chat-section h2 { padding: 12px 16px; font-size: 15px; border-bottom: 1px solid #2d3561; }
+  #messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .msg { padding: 8px 12px; border-radius: 8px; max-width: 90%; font-size: 14px; word-wrap: break-word; }
+  .msg.mine { background: #2d3561; align-self: flex-end; }
+  .msg.theirs { background: #0f3460; align-self: flex-start; }
+  .msg .time { font-size: 11px; opacity: 0.5; margin-top: 2px; }
+  #chat-input { display: flex; border-top: 1px solid #2d3561; }
+  #chat-input input { flex: 1; border: none; background: #1a1a2e; color: #eee; padding: 12px; font-size: 14px; outline: none; }
+  #chat-input button { border: none; background: #e94560; color: #fff; padding: 12px 18px; cursor: pointer; font-size: 14px; }
+  #chat-input button:hover { background: #c0392b; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .overlay .box { background: #16213e; padding: 40px; border-radius: 16px; text-align: center; }
+  .overlay .box h2 { margin-bottom: 12px; }
+  .overlay .box p { opacity: 0.7; font-size: 14px; }
+  .hidden { display: none !important; }
+
+  #login-overlay .box { width: 340px; }
+  #login-overlay input { width: 100%; padding: 10px 14px; margin-bottom: 10px; border: 1px solid #2d3561; border-radius: 8px; background: #1a1a2e; color: #eee; font-size: 14px; outline: none; }
+  #login-overlay input:focus { border-color: #e94560; }
+  #login-overlay button { width: 100%; padding: 10px; border: none; border-radius: 8px; background: #e94560; color: #fff; font-size: 15px; cursor: pointer; margin-top: 4px; }
+  #login-overlay button:hover { background: #c0392b; }
+  #login-error { color: #e94560; font-size: 13px; min-height: 20px; margin-bottom: 6px; }
+
+  #token-panel { background: #0f0f23; border-bottom: 1px solid #2d3561; padding: 10px 20px; font-size: 12px; }
+  #token-panel summary { cursor: pointer; font-size: 14px; font-weight: 600; user-select: none; }
+  #token-panel .token-row { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+  #token-panel .token-label { color: #aaa; min-width: 110px; flex-shrink: 0; }
+  #token-panel .token-value { word-break: break-all; color: #7ec8e3; font-family: 'Consolas', 'Courier New', monospace; }
+  #token-panel .token-value.expired { color: #e94560; }
+  #token-panel .btn-row { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  #token-panel .btn-row button { padding: 6px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; color: #fff; background: #2d3561; }
+  #token-panel .btn-row button:hover { background: #3a4a7a; }
+  #me-result { margin-top: 8px; padding: 8px 12px; background: #16213e; border-radius: 8px; font-family: 'Consolas', monospace; font-size: 13px; white-space: pre-wrap; }
+  #me-result:empty { display: none; }
+  #ttl-indicator { display: inline-block; margin-left: 8px; color: #aaa; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="status-bar">
+  <h1>Телеконсультация</h1>
+  <span class="status" id="connStatus">Не авторизован</span>
+</div>
+
+<details id="token-panel" class="hidden">
+  <summary>Токены доступа <span id="ttl-indicator"></span></summary>
+  <div class="token-row">
+    <span class="token-label">Access (JWT):</span>
+    <span class="token-value" id="accessTokenDisplay">—</span>
+  </div>
+  <div class="token-row">
+    <span class="token-label">Refresh (UUID):</span>
+    <span class="token-value" id="refreshTokenDisplay">—</span>
+  </div>
+  <div class="btn-row">
+    <button onclick="refreshTokens()">Обновить токены</button>
+    <button onclick="checkMe()">Запросить /api/me</button>
+  </div>
+  <div id="me-result"></div>
+</details>
+
+<div id="main">
+  <div id="video-section">
+    <div id="videos">
+      <div class="video-box">
+        <video id="localVideo" autoplay muted playsinline></video>
+        <span class="label">Вы</span>
+      </div>
+      <div class="video-box">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <span class="label">Собеседник</span>
+      </div>
+    </div>
+    <div id="controls">
+      <button class="ctrl-btn" id="btnCam" onclick="toggleCamera()">📷 Камера</button>
+      <button class="ctrl-btn" id="btnMic" onclick="toggleMic()">🎤 Микрофон</button>
+      <button class="ctrl-btn" id="btnScreen" onclick="toggleScreen()">🖥 Экран</button>
+      <div class="volume-group">
+        🔊 <input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="1" oninput="changeVolume(this.value)">
+      </div>
+      <button class="ctrl-btn end" id="btnEnd" onclick="endCall()">✖ Завершить</button>
+    </div>
+  </div>
+  <div id="chat-section">
+    <h2>Чат</h2>
+    <div id="messages"></div>
+    <div id="chat-input">
+      <input type="text" id="msgInput" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')sendMessage()">
+      <button onclick="sendMessage()">→</button>
+    </div>
+  </div>
+</div>
+
+<div id="login-overlay" class="overlay">
+  <div class="box">
+    <h2>Вход в систему</h2>
+    <p style="margin-bottom:16px">Введите учётные данные</p>
+    <div id="login-error"></div>
+    <input type="text" id="loginUser" placeholder="Логин" autofocus
+           onkeydown="if(event.key==='Enter')document.getElementById('loginPass').focus()">
+    <input type="password" id="loginPass" placeholder="Пароль"
+           onkeydown="if(event.key==='Enter')login()">
+    <button onclick="login()">Войти</button>
+  </div>
+</div>
+
+<div id="waiting-overlay" class="overlay hidden">
+  <div class="box">
+    <h2>Ожидание собеседника</h2>
+    <p>Откройте эту же страницу во второй вкладке</p>
+  </div>
+</div>
+
+<script>
+const localVideo = document.getElementById('localVideo');
+const remoteVideo = document.getElementById('remoteVideo');
+const connStatus = document.getElementById('connStatus');
+const waitingOverlay = document.getElementById('waiting-overlay');
+const messagesDiv = document.getElementById('messages');
+const msgInput = document.getElementById('msgInput');
+
+let localStream = null;
+let screenStream = null;
+let pc = null;
+let dataChannel = null;
+let ws = null;
+let camEnabled = true;
+let micEnabled = true;
+let isScreenSharing = false;
+let isInitiator = false;
+let originalVideoTrack = null;
+let hasRemoteDesc = false;
+let iceCandidateQueue = [];
+
+let accessToken = null;
+let refreshToken = null;
+let ttlTimer = null;
+
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' }
+];
+
+async function login() {
+  const user = document.getElementById('loginUser').value.trim();
+  const pass = document.getElementById('loginPass').value;
+  const errEl = document.getElementById('login-error');
+  errEl.textContent = '';
+
+  if (!user || !pass) { errEl.textContent = 'Заполните все поля'; return; }
+
+  try {
+    const resp = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: user, password: pass })
+    });
+    const data = await resp.json();
+    if (!resp.ok) { errEl.textContent = data.error || 'Ошибка входа'; return; }
+
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+
+    document.getElementById('login-overlay').classList.add('hidden');
+    document.getElementById('token-panel').classList.remove('hidden');
+    updateTokenDisplay();
+    startTtlCountdown();
+    connStatus.textContent = 'Авторизован';
+
+    start();
+  } catch (e) {
+    errEl.textContent = 'Сетевая ошибка: ' + e.message;
+  }
+}
+
+async function refreshTokens() {
+  const meResult = document.getElementById('me-result');
+  try {
+    const resp = await fetch('/api/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: refreshToken })
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      meResult.textContent = 'Refresh error: ' + (data.error || resp.status);
+      return;
+    }
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+    updateTokenDisplay();
+    startTtlCountdown();
+    meResult.textContent = 'Токены успешно обновлены';
+  } catch (e) {
+    meResult.textContent = 'Сетевая ошибка: ' + e.message;
+  }
+}
+
+async function checkMe() {
+  const meResult = document.getElementById('me-result');
+  try {
+    const resp = await fetch('/api/me', {
+      headers: { 'Authorization': 'Bearer ' + accessToken }
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      meResult.textContent = 'Error: ' + (data.error || resp.status);
+      return;
+    }
+    meResult.textContent = JSON.stringify(data, null, 2);
+  } catch (e) {
+    meResult.textContent = 'Сетевая ошибка: ' + e.message;
+  }
+}
+
+function updateTokenDisplay() {
+  document.getElementById('accessTokenDisplay').textContent = accessToken || '—';
+  document.getElementById('accessTokenDisplay').classList.remove('expired');
+  document.getElementById('refreshTokenDisplay').textContent = refreshToken || '—';
+}
+
+function startTtlCountdown() {
+  if (ttlTimer) clearInterval(ttlTimer);
+  const indicator = document.getElementById('ttl-indicator');
+  const atDisplay = document.getElementById('accessTokenDisplay');
+
+  function getExp() {
+    try {
+      const payload = JSON.parse(atob(accessToken.split('.')[1]));
+      return payload.exp;
+    } catch { return 0; }
+  }
+
+  ttlTimer = setInterval(() => {
+    const remaining = getExp() - Math.floor(Date.now() / 1000);
+    if (remaining > 0) {
+      indicator.textContent = `(access TTL: ${remaining}s)`;
+    } else {
+      indicator.textContent = '(access expired)';
+      atDisplay.classList.add('expired');
+      clearInterval(ttlTimer);
+    }
+  }, 1000);
+}
+
+async function start() {
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    localVideo.srcObject = localStream;
+  } catch (e) {
+    alert('Не удалось получить доступ к камере/микрофону: ' + e.message);
+    return;
+  }
+
+  waitingOverlay.classList.remove('hidden');
+
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws?room=default&token=${encodeURIComponent(accessToken)}`);
+
+  ws.onopen = () => { connStatus.textContent = 'Подключено к серверу'; };
+
+  ws.onmessage = async (evt) => {
+    const data = JSON.parse(evt.data);
+
+    switch (data.type) {
+      case 'joined':
+        connStatus.textContent = `В комнате: ${data.count}/2`;
+        if (data.count === 2) {
+          waitingOverlay.classList.add('hidden');
+        }
+        break;
+
+      case 'full':
+        connStatus.textContent = 'Комната заполнена';
+        alert('Комната уже заполнена (2/2).');
+        break;
+
+      case 'peer_joined':
+        waitingOverlay.classList.add('hidden');
+        connStatus.textContent = 'Собеседник подключился';
+        isInitiator = true;
+        await createPeerConnection();
+        await makeOffer();
+        break;
+
+      case 'peer_left':
+        connStatus.textContent = 'Собеседник отключился';
+        cleanupPeer();
+        waitingOverlay.classList.remove('hidden');
+        break;
+
+      case 'offer':
+        isInitiator = false;
+        await createPeerConnection();
+        await pc.setRemoteDescription(new RTCSessionDescription(data));
+        hasRemoteDesc = true;
+        await drainIceCandidateQueue();
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        ws.send(JSON.stringify(pc.localDescription.toJSON()));
+        break;
+
+      case 'answer':
+        await pc.setRemoteDescription(new RTCSessionDescription(data));
+        hasRemoteDesc = true;
+        await drainIceCandidateQueue();
+        break;
+
+      case 'ice':
+        if (pc && hasRemoteDesc) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch(e) { console.warn('ICE error:', e); }
+        } else {
+          iceCandidateQueue.push(data.candidate);
+        }
+        break;
+    }
+  };
+
+  ws.onclose = () => {
+    connStatus.textContent = 'Соединение потеряно';
+  };
+}
+
+async function createPeerConnection() {
+  if (pc) pc.close();
+  hasRemoteDesc = false;
+  iceCandidateQueue = [];
+
+  pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+
+  localStream.getTracks().forEach(track => {
+    pc.addTrack(track, localStream);
+  });
+
+  pc.onicecandidate = (e) => {
+    if (e.candidate) {
+      ws.send(JSON.stringify({ type: 'ice', candidate: e.candidate.toJSON() }));
+    }
+  };
+
+  pc.ontrack = (e) => {
+    remoteVideo.srcObject = e.streams[0];
+  };
+
+  pc.oniceconnectionstatechange = () => {
+    if (pc.iceConnectionState === 'connected') {
+      connStatus.textContent = 'Соединение установлено';
+    } else if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+      connStatus.textContent = 'Соединение потеряно';
+    }
+  };
+
+  if (isInitiator) {
+    dataChannel = pc.createDataChannel('chat');
+    setupDataChannel(dataChannel);
+  } else {
+    pc.ondatachannel = (e) => {
+      dataChannel = e.channel;
+      setupDataChannel(dataChannel);
+    };
+  }
+}
+
+function setupDataChannel(ch) {
+  ch.onmessage = (e) => {
+    addMessage(e.data, false);
+  };
+}
+
+async function drainIceCandidateQueue() {
+  for (const candidate of iceCandidateQueue) {
+    try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch(e) { console.warn('ICE error:', e); }
+  }
+  iceCandidateQueue = [];
+}
+
+async function makeOffer() {
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  ws.send(JSON.stringify(pc.localDescription.toJSON()));
+}
+
+function cleanupPeer() {
+  if (pc) { pc.close(); pc = null; }
+  dataChannel = null;
+  remoteVideo.srcObject = null;
+  hasRemoteDesc = false;
+  iceCandidateQueue = [];
+  if (isScreenSharing) stopScreenShare();
+}
+
+function toggleCamera() {
+  if (!localStream) return;
+  camEnabled = !camEnabled;
+  localStream.getVideoTracks().forEach(t => t.enabled = camEnabled);
+  document.getElementById('btnCam').classList.toggle('active', !camEnabled);
+}
+
+function toggleMic() {
+  if (!localStream) return;
+  micEnabled = !micEnabled;
+  localStream.getAudioTracks().forEach(t => t.enabled = micEnabled);
+  document.getElementById('btnMic').classList.toggle('active', !micEnabled);
+}
+
+function changeVolume(val) {
+  remoteVideo.volume = parseFloat(val);
+}
+
+async function toggleScreen() {
+  if (isScreenSharing) {
+    stopScreenShare();
+  } else {
+    await startScreenShare();
+  }
+}
+
+async function startScreenShare() {
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+  } catch (e) {
+    return;
+  }
+
+  const screenTrack = screenStream.getVideoTracks()[0];
+  const sender = pc && pc.getSenders().find(s => s.track && s.track.kind === 'video');
+
+  if (sender) {
+    originalVideoTrack = sender.track;
+    await sender.replaceTrack(screenTrack);
+  }
+
+  localVideo.srcObject = screenStream;
+  isScreenSharing = true;
+  document.getElementById('btnScreen').classList.add('active');
+
+  screenTrack.onended = () => stopScreenShare();
+}
+
+function stopScreenShare() {
+  if (screenStream) {
+    screenStream.getTracks().forEach(t => t.stop());
+    screenStream = null;
+  }
+
+  const sender = pc && pc.getSenders().find(s => s.track && s.track.kind === 'video');
+  if (sender && originalVideoTrack) {
+    sender.replaceTrack(originalVideoTrack);
+  }
+
+  localVideo.srcObject = localStream;
+  isScreenSharing = false;
+  document.getElementById('btnScreen').classList.remove('active');
+}
+
+function endCall() {
+  cleanupPeer();
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.close();
+  }
+  connStatus.textContent = 'Конференция завершена';
+  waitingOverlay.classList.remove('hidden');
+  document.querySelector('#waiting-overlay .box h2').textContent = 'Конференция завершена';
+  document.querySelector('#waiting-overlay .box p').textContent = 'Обновите страницу для нового сеанса';
+}
+
+function sendMessage() {
+  const text = msgInput.value.trim();
+  if (!text) return;
+  if (dataChannel && dataChannel.readyState === 'open') {
+    dataChannel.send(text);
+    addMessage(text, true);
+    msgInput.value = '';
+  }
+}
+
+function addMessage(text, mine) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + (mine ? 'mine' : 'theirs');
+  const now = new Date();
+  const time = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+  div.innerHTML = `<div>${escapeHtml(text)}</div><div class="time">${time}</div>`;
+  messagesDiv.appendChild(div);
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+}
+
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+</script>
+</body>
+</html>
